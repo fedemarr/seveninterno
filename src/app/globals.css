@@ -2545,6 +2545,66 @@ td:not(:first-child) {
   margin-bottom: 24px;
   flex-wrap: wrap;
 }
+.registration-stats {
+  margin-bottom: 24px;
+}
+.registration-stat-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 20px 0;
+}
+.registration-stat-totals button {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  padding: 14px;
+  color: var(--ink, #15213a);
+  border: 1px solid #dce5f3;
+  border-radius: 12px;
+  background: #f5f7fb;
+  cursor: pointer;
+}
+.registration-stat-totals span {
+  font-size: 12px;
+}
+.registration-stat-totals strong {
+  font-size: 28px;
+}
+.registration-stat-totals button[aria-pressed="true"] {
+  border-color: #2566e8;
+  background: #edf3ff;
+}
+.registration-stat-table {
+  min-width: 320px;
+}
+.registration-stat-table button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #15213a;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 6px;
+  text-align: left;
+}
+.registration-stat-table .selected th,
+.registration-stat-table .selected td {
+  background: #f0f5ff;
+}
+.registration-stat-table button:hover,
+.registration-stat-table button[aria-pressed="true"] {
+  background: #f4db36;
+}
+.registration-stat-totals button:focus-visible,
+.registration-stat-table button:focus-visible {
+  outline: 2px solid #2566e8;
+  outline-offset: 2px;
+}
 .admin-toolbar > label {
   flex: 1;
   max-width: 360px;

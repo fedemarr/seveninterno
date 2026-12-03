@@ -41,6 +41,8 @@ import { money } from "@/lib/utils";
 import { Button } from "./ui/button";
 import { RegistrationForm } from "./registration-form";
 import { QuickEvaluations } from "./quick-evaluations";
+import { RegistrationStats } from "./registration-stats";
+import { matchesPayment } from "@/lib/registration-stats";
 import { CompetitionSetup } from "./competition-setup";
 import { AutomaticTeams } from "./automatic-teams";
 import { OnsitePlayerForm } from "./onsite-player-form";
@@ -138,6 +140,7 @@ export function AdminPanel({
     [query, setQuery] = useState(""),
     [status, setStatus] = useState(""),
     [category, setCategory] = useState(""),
+    [registrationActivity, setRegistrationActivity] = useState("active"),
     [selectedCompetition, setCompetition] = useState(
       d.competitions[0]?.id ?? "",
     ),
@@ -251,8 +254,11 @@ export function AdminPanel({
       `${r.first_name} ${r.last_name} ${r.phone}`
         .toLowerCase()
         .includes(query.toLowerCase()) &&
-      (!status || r.payment_status === status) &&
-      (!category || r.category_id === category),
+      matchesPayment(r.payment_status, status) &&
+      (!category || r.category_id === category) &&
+      (section !== "inscripciones" ||
+        registrationActivity === "all" ||
+        r.active === (registrationActivity === "active")),
   );
   const playerName = (id: string) => {
     const r = d.registrations.find((r) => r.id === id);
@@ -494,6 +500,20 @@ export function AdminPanel({
           )}
           {["inscripciones", "pagos", "jugadores"].includes(section) && (
             <>
+              {section === "inscripciones" && (
+                <RegistrationStats
+                  players={d.registrations}
+                  categories={d.categories}
+                  category={category}
+                  status={status}
+                  onFilter={(categoryId, payment) => {
+                    setCategory(categoryId);
+                    setStatus(payment);
+                    setQuery("");
+                    setRegistrationActivity("active");
+                  }}
+                />
+              )}
               <div className="admin-toolbar">
                 <label className="search-input">
                   <Search size={17} />
@@ -521,13 +541,40 @@ export function AdminPanel({
                   onChange={(e) => setStatus(e.target.value)}
                 >
                   <option value="">Todos los pagos</option>
+                  <option value="SIN_CONFIRMAR">Sin pago confirmado</option>
                   {PAYMENT_STATES.map((s) => (
                     <option key={s} value={s}>
                       {s.replaceAll("_", " ")}
                     </option>
                   ))}
                 </select>
+                {section === "inscripciones" && (
+                  <select
+                    aria-label="Filtrar inscripciones activas o bajas"
+                    value={registrationActivity}
+                    onChange={(e) => setRegistrationActivity(e.target.value)}
+                  >
+                    <option value="active">Solo activas</option>
+                    <option value="inactive">Solo bajas</option>
+                    <option value="all">Activas y bajas</option>
+                  </select>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setQuery("");
+                    setCategory("");
+                    setStatus("");
+                    setRegistrationActivity("active");
+                  }}
+                >
+                  Limpiar filtros
+                </Button>
               </div>
+              <p className="admin-footnote" role="status">
+                {filtered.length} jugadores con los filtros seleccionados.
+              </p>
               <div className="admin-card table-scroll">
                 <table className="admin-table">
                   <thead>
