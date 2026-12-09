@@ -363,18 +363,32 @@ try {
       historic.winner_id === team,
     "Rename preserves historical result and team references",
   );
-  await expectedFailure(
-    "select public.admin_apply($1)",
-    [
-      {
-        type: "payment.update",
-        data: { id: registration.id, status: "PAGO_RECHAZADO" },
-        version,
-        actor_id: actor,
-      },
-    ],
-    /REMOVE_FROM_TEAM_FIRST/,
+  await apply("payment.update", {
+    id: registration.id,
+    status: "PAGO_RECHAZADO",
+  });
+  check(
+    (
+      await db.query(
+        "select 1 from public.team_members where registration_id=$1",
+        [registration.id],
+      )
+    ).rowCount === 0,
+    "Reversed payment removes team membership",
   );
+  await apply("payment.update", {
+    id: registration.id,
+    status: "PAGO_CONFIRMADO",
+  });
+  await apply("member.move", {
+    registration_id: registration.id,
+    team_id: team,
+    captain: false,
+    substitute: false,
+    locked: false,
+    override_lock: true,
+    impact_confirmed: true,
+  });
   await expectedFailure(
     "select public.admin_apply($1)",
     [

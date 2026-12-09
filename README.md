@@ -90,6 +90,8 @@ Evento: sábado 12 de diciembre de 2026. M14: $12.000; M15/M16/M17: $15.000; M19
 
 La migración 010 agrega posición secundaria opcional al alta pública, administrativa y presencial. Se valida contra el catálogo, debe ser distinta de la principal y se guarda en la evaluación privada que utiliza el balanceador de equipos. El alta no permite que el participante elija su nivel A/B/C.
 
+La migración 011 retira automáticamente del equipo a un jugador cuyo pago vuelve a pendiente, en revisión o rechazado. Pago, baja del plantel y auditoría se guardan en una transacción; se conservan los equipos, partidos y resultados, sin redistribuir al resto. Al confirmar nuevamente el pago se utiliza la asignación automática habitual. `scripts/test-payment-removal.mjs` verifica bajas de planteles publicados y borradores, bloqueos y reversión atómica, sin dejar datos de prueba. `scripts/apply-live-migration.mjs 011_payment_team_removal.sql` aplica únicamente esa migración con conexión por stdin oculto.
+
 ## Vercel
 
 El proyecto usa Node 24 y región São Paulo (`gru1`). Cargar las cuatro variables indicadas para producción y previews; la clave de servicio nunca lleva prefijo NEXT_PUBLIC. El helper `scripts/configure-vercel.mjs` las envía al CLI mediante stdin. `vercel --prod` publica la aplicación. Vincular el repositorio para despliegues futuros. No subir `.env.local` ni la contraseña de PostgreSQL.

@@ -502,7 +502,15 @@ export async function POST(request: Request) {
       if (conflicts.length) throw new Error(conflicts[0]);
     }
     let automaticPlan: AutomaticTeamPlan | null = null;
-    let automaticNotice = "";
+    const revertingPayment =
+      command.type === "payment.update" &&
+      command.data.status !== "PAGO_CONFIRMADO";
+    let automaticNotice =
+      revertingPayment &&
+      command.type === "payment.update" &&
+      snapshot.members.some((m) => m.registration_id === command.data.id)
+        ? "El jugador salió de su equipo al quedar sin pago confirmado."
+        : "";
     if (
       [
         "payment.update",
@@ -511,6 +519,7 @@ export async function POST(request: Request) {
         "teams.automatic",
         "player.onsite.create",
       ].includes(command.type) &&
+      !revertingPayment &&
       !(
         command.type === "player.onsite.create" &&
         (command.data.team_id || !command.data.payment_confirmed)

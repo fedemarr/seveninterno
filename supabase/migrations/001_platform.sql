@@ -119,7 +119,15 @@ declare e public.events;actor_role text;op text;data jsonb;item jsonb;sub jsonb;
  elsif op='payment.update' then
    rid:=(data->>'id')::uuid;
    if data->>'status' not in ('PENDIENTE_PAGO','PAGO_EN_REVISION','PAGO_CONFIRMADO','PAGO_RECHAZADO') then raise exception 'PAYMENT_STATUS';end if;
-   if data->>'status'<>'PAGO_CONFIRMADO' and exists(select 1 from public.team_members where registration_id=rid) then raise exception 'REMOVE_FROM_TEAM_FIRST';end if;
+   if not exists(select 1 from public.registrations where id=rid and event_id=e.id) then raise exception 'NOT_FOUND';end if;
+   if data->>'status'<>'PAGO_CONFIRMADO' then
+     select to_jsonb(m) into item from public.team_members m where m.registration_id=rid;
+     if item is not null then
+       delete from public.team_members where registration_id=rid;
+       update public.teams set version=version+1 where id=(item->>'team_id')::uuid;
+       insert into public.audit_logs(event_id,actor_id,action,target_id,before_data,after_data) values(e.id,auth.uid(),'teams.auto.removed',rid::text,item,jsonb_build_object('payment_status',data->>'status','reason','payment_not_confirmed'));
+     end if;
+   end if;
    insert into public.payment_records(registration_id,previous_status,status,amount,actor_id) select id,payment_status,data->>'status',e.amount,auth.uid() from public.registrations where id=rid and event_id=e.id;
    if not found then raise exception 'NOT_FOUND';end if;
    update public.registrations set payment_status=data->>'status',version=version+1 where id=rid and event_id=e.id;
@@ -127,7 +135,8 @@ declare e public.events;actor_role text;op text;data jsonb;item jsonb;sub jsonb;
    select * into cat from public.categories where id=(data->>'category_id')::uuid;
    if cat.id is null or (data->>'age')::int not between cat.min_age and cat.max_age then raise exception 'CATEGORY_AGE';end if;
    insert into public.players(first_name,last_name,phone,identity_key) values(data->>'first_name',data->>'last_name',data->>'phone',lower(trim(data->>'first_name')||'|'||trim(data->>'last_name')||'|'||regexp_replace(data->>'phone','[^0-9]','','g'))) on conflict(identity_key) do update set identity_key=excluded.identity_key returning id into pid;
-   insert into public.registrations(event_id,player_id,age,category_id,position_id,guardian_name,guardian_phone,guardian_consent,consent,public_consent) values(e.id,pid,(data->>'age')::int,cat.id,(data->>'position_id')::uuid,data->>'guardian_name',data->>'guardian_phone',coalesce((data->>'guardian_consent')::boolean,false),(data->>'consent')::boolean,(data->>'public_consent')::boolean);
+   insert into public.registrations(event_id,player_id,age,category_id,position_id,guardian_name,guardian_phone,guardian_consent,consent,public_consent) values(e.id,pid,(data->>'age')::int,cat.id,(data->>'position_id')::uuid,data->>'guardian_name',data->>'guardian_phone',coalesce((data->>'guardian_consent')::boolean,false),(data->>'consent')::boolean,(data->>'public_consent')::boolean) returning id into rid;
+   insert into public.player_evaluations(registration_id,secondary_positions) values(rid,public.registration_secondary_positions(data));
  elsif op='player.onsite.create' then
    item:=data->'input';rid:=(data->>'registration_id')::uuid;comp:=(data->>'competition_id')::uuid;
    select * into cat from public.categories where id=(item->>'category_id')::uuid;
@@ -135,7 +144,7 @@ declare e public.events;actor_role text;op text;data jsonb;item jsonb;sub jsonb;
    if not exists(select 1 from public.competitions where id=comp and event_id=e.id and cat.id=any(category_ids) and (item->>'age')::int between min_age and max_age) then raise exception 'INELIGIBLE_PLAYER';end if;
    insert into public.players(first_name,last_name,phone,identity_key) values(item->>'first_name',item->>'last_name',item->>'phone',lower(trim(item->>'first_name')||'|'||trim(item->>'last_name')||'|'||regexp_replace(item->>'phone','[^0-9]','','g'))) on conflict(identity_key) do update set identity_key=excluded.identity_key returning id into pid;
    insert into public.registrations(id,event_id,player_id,age,category_id,position_id,guardian_name,guardian_phone,guardian_consent,consent,public_consent,payment_status) values(rid,e.id,pid,(item->>'age')::int,cat.id,(item->>'position_id')::uuid,item->>'guardian_name',item->>'guardian_phone',coalesce((item->>'guardian_consent')::boolean,false),(item->>'consent')::boolean,(item->>'public_consent')::boolean,case when (data->>'payment_confirmed')::boolean then 'PAGO_CONFIRMADO' else 'PENDIENTE_PAGO' end);
-   insert into public.player_evaluations(registration_id,level,notes,updated_by) values(rid,nullif(data->>'level',''),'Alta presencial desde el panel de equipos.',auth.uid());
+   insert into public.player_evaluations(registration_id,level,notes,updated_by,secondary_positions) values(rid,nullif(data->>'level',''),'Alta presencial desde el panel de equipos.',auth.uid(),public.registration_secondary_positions(item));
    if (data->>'payment_confirmed')::boolean then insert into public.payment_records(registration_id,previous_status,status,amount,actor_id) values(rid,'PENDIENTE_PAGO','PAGO_CONFIRMADO',e.amount,auth.uid());end if;
    tid:=nullif(data->>'team_id','')::uuid;
    if tid is not null then
@@ -151,6 +160,9 @@ declare e public.events;actor_role text;op text;data jsonb;item jsonb;sub jsonb;
    if cat.id is null or (item->>'age')::int not between cat.min_age and cat.max_age then raise exception 'CATEGORY_AGE';end if;
    update public.players set first_name=item->>'first_name',last_name=item->>'last_name',phone=item->>'phone',identity_key=lower(trim(item->>'first_name')||'|'||trim(item->>'last_name')||'|'||regexp_replace(item->>'phone','[^0-9]','','g')) where id=(select player_id from public.registrations where id=rid);
    update public.registrations set age=(item->>'age')::int,category_id=cat.id,position_id=(item->>'position_id')::uuid,guardian_name=item->>'guardian_name',guardian_phone=item->>'guardian_phone',guardian_consent=coalesce((item->>'guardian_consent')::boolean,false),public_consent=(item->>'public_consent')::boolean,consent=(item->>'consent')::boolean,version=version+1 where id=rid;
+   if item ? 'secondary_position' then
+    insert into public.player_evaluations(registration_id,secondary_positions) values(rid,public.registration_secondary_positions(item)) on conflict(registration_id) do update set secondary_positions=excluded.secondary_positions;
+   end if;
  elsif op='player.update' then
    rid:=(data->>'id')::uuid;
    if not exists(select 1 from public.registrations where id=rid and event_id=e.id) then raise exception 'NOT_FOUND';end if;

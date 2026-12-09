@@ -621,7 +621,7 @@ export function AdminPanel({
                             value={r.payment_status}
                             onChange={(e) =>
                               confirm(
-                                `¿Cambiar el pago de ${r.first_name} a ${e.target.value.replaceAll("_", " ")}? Esta operación se audita.`,
+                                `¿Cambiar el pago de ${r.first_name} a ${e.target.value.replaceAll("_", " ")}? ${e.target.value !== "PAGO_CONFIRMADO" && d.members.some((m) => m.registration_id === r.id) ? "Se lo quitará automáticamente de su equipo. " : ""}Esta operación se audita.`,
                                 {
                                   type: "payment.update",
                                   data: {
