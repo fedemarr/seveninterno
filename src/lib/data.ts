@@ -59,8 +59,17 @@ export const fallback: PublicSnapshot = {
   categories: CATEGORIES.map((name, i) => ({
     id: name,
     name,
-    min_age: i === 2 ? 35 : i < 3 ? 18 : i === 7 ? 17 : 13 + i - 3,
-    max_age: i < 3 ? 90 : i === 7 ? 19 : 14 + i - 3,
+    min_age:
+      name === "Exjugadores"
+        ? 18
+        : i === 2
+          ? 35
+          : i < 3
+            ? 18
+            : i === 7
+              ? 17
+              : 13 + i - 3,
+    max_age: name === "Exjugadores" || i < 3 ? 90 : i === 7 ? 19 : 14 + i - 3,
     minor: i >= 3 && i < 7,
   })),
   positions: POSITIONS.map((p) => ({ ...p, id: p.name })),

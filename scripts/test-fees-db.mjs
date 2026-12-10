@@ -97,6 +97,42 @@ try {
     ).rows[0];
     assert.equal(Number(payment.amount), expected);
     checks++;
+    const samePrice = categories.find(
+      (other) =>
+        other.id !== c.id && Number(other.registration_fee) === expected,
+    );
+    if (samePrice) {
+      await db.query(
+        "update public.registrations set category_id=$2 where id=$1",
+        [r.id, samePrice.id],
+      );
+      assert.equal(
+        Number(
+          (
+            await db.query(
+              "select quoted_amount from public.registrations where id=$1",
+              [r.id],
+            )
+          ).rows[0].quoted_amount,
+        ),
+        expected,
+      );
+      checks++;
+    }
+    const differentPrice = categories.find(
+      (other) => Number(other.registration_fee) !== expected,
+    );
+    await db.query("savepoint fee_change_rejected");
+    await assert.rejects(
+      () =>
+        db.query("update public.registrations set category_id=$2 where id=$1", [
+          r.id,
+          differentPrice.id,
+        ]),
+      /distinto importe/,
+    );
+    await db.query("rollback to savepoint fee_change_rejected");
+    checks++;
   }
   await db.query("rollback");
   console.log(

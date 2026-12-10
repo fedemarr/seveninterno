@@ -92,6 +92,8 @@ La migración 010 agrega posición secundaria opcional al alta pública, adminis
 
 La migración 011 retira automáticamente del equipo a un jugador cuyo pago vuelve a pendiente, en revisión o rechazado. Pago, baja del plantel y auditoría se guardan en una transacción; se conservan los equipos, partidos y resultados, sin redistribuir al resto. Al confirmar nuevamente el pago se utiliza la asignación automática habitual. `scripts/test-payment-removal.mjs` verifica bajas de planteles publicados y borradores, bloqueos y reversión atómica, sin dejar datos de prueba. `scripts/apply-live-migration.mjs 011_payment_team_removal.sql` aplica únicamente esa migración con conexión por stdin oculto.
 
+La migración 012 agrega Exjugadores (18–90 años, $20.000) al mismo Seven mixto. Permite reclasificar una inscripción pagada a otra categoría del mismo importe y conserva su cotización y pagos; sigue rechazando cambios a otro precio. La corrección de participantes del 10/12 queda respaldada localmente y auditada en la base: las duplicaciones y no participantes se dan de baja sin borrar el historial. Las edades declaradas se conservan aun cuando el organizador reclasifica una categoría.
+
 ## Vercel
 
 El proyecto usa Node 24 y región São Paulo (`gru1`). Cargar las cuatro variables indicadas para producción y previews; la clave de servicio nunca lleva prefijo NEXT_PUBLIC. El helper `scripts/configure-vercel.mjs` las envía al CLI mediante stdin. `vercel --prod` publica la aplicación. Vincular el repositorio para despliegues futuros. No subir `.env.local` ni la contraseña de PostgreSQL.

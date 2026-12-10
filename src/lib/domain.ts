@@ -7,6 +7,7 @@ export const CATEGORIES = [
   "M16",
   "M17",
   "M19",
+  "Exjugadores",
 ] as const;
 export const POSITIONS = [
   { name: "Pilar izquierdo", group: "forward" },
