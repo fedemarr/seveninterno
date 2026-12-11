@@ -6,6 +6,8 @@ import {
   TournamentFormatEngine,
   classify,
   resolveSlots,
+  openCup,
+  prepareManualCups,
   validateSchedule,
   type FormatPlan,
 } from "@/lib/engines/tournament";
@@ -357,6 +359,44 @@ export async function POST(request: Request) {
       const resolved = resolveSlots(plan.matches, seeds);
       type = "results.apply";
       data = { matches: resolved };
+    }
+    if (command.type === "cups.prepare" || command.type === "cup.open") {
+      const saved = snapshot.plans.find(
+        (p) => p.competition_id === competitionId,
+      );
+      if (!saved) throw new Error("Generá primero el torneo.");
+      if (snapshot.event.state === "TORNEO_FINALIZADO")
+        throw new Error("El torneo ya finalizó.");
+      if (
+        command.type === "cup.open" &&
+        snapshot.event.state !== "TORNEO_EN_CURSO"
+      )
+        throw new Error("Activá TORNEO EN CURSO antes de abrir una copa.");
+      const current = {
+        ...saved.plan,
+        matches: snapshot.matches.filter(
+          (m) => m.competition_id === competitionId,
+        ),
+      };
+      const plan =
+        command.type === "cups.prepare"
+          ? prepareManualCups(current)
+          : openCup(
+              current,
+              command.data.phase,
+              command.data.entrants,
+              command.data.start,
+              snapshot.matches.filter(
+                (m) => m.competition_id !== competitionId,
+              ),
+            );
+      type = "cups.save";
+      data = {
+        competition_id: competitionId,
+        phase: command.type === "cup.open" ? command.data.phase : null,
+        plan,
+      };
+      preview = plan;
     }
     if (command.type === "member.move") {
       if (

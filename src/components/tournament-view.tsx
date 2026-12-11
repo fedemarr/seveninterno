@@ -198,16 +198,18 @@ export function CupBrackets({
                         ? "SEMIFINALES"
                         : "CUARTOS"}
                   </p>
-                  {cup
-                    .filter((m) => m.round === round)
-                    .map((m) => (
-                      <MatchCard
-                        key={m.id}
-                        match={m}
-                        teams={teams}
-                        matches={matches}
-                      />
-                    ))}
+                  <div className="bracket-matches">
+                    {cup
+                      .filter((m) => m.round === round)
+                      .map((m) => (
+                        <MatchCard
+                          key={m.id}
+                          match={m}
+                          teams={teams}
+                          matches={matches}
+                        />
+                      ))}
+                  </div>
                 </div>
               ))}
             </div>

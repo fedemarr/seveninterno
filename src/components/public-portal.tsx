@@ -190,17 +190,23 @@ export function PublicPortal({
             </div>
           )}
           {section === "fixture" && (
-            <div className="matches-grid">
-              {visible.map((m) => (
-                <MatchCard
-                  key={m.id}
-                  match={m}
-                  teams={teams}
-                  matches={matches}
-                />
-              ))}
-              {!visible.length && <p>No hay partidos con este estado.</p>}
-            </div>
+            <>
+              <h2>Tablas de los grupos</h2>
+              <StandingsTables plans={plans} teams={teams} matches={matches} />
+              <h2>Enfrentamientos y resultados</h2>
+              <div className="matches-grid">
+                {visible.map((m) => (
+                  <MatchCard
+                    key={m.id}
+                    match={m}
+                    teams={teams}
+                    matches={matches}
+                  />
+                ))}
+                {!visible.length && <p>No hay partidos con este estado.</p>}
+              </div>
+              <CupBrackets matches={matches} teams={teams} />
+            </>
           )}
           {section === "posiciones" && (
             <StandingsTables plans={plans} teams={teams} matches={matches} />

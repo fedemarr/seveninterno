@@ -7,6 +7,215 @@ export interface FormatPlan {
   endsAt: string;
   settings: TournamentSettings;
 }
+export function rankedTeams(plan: FormatPlan) {
+  const all = {
+    ...plan,
+    cups: [
+      {
+        phase: "gold" as const,
+        seeds: plan.groups.flatMap((g) => g.teamIds).map((_, i) => i),
+      },
+    ],
+  };
+  const seeds = classify(all);
+  return all.cups[0].seeds.map((_, i) => seeds[`gold:${i + 1}`]);
+}
+export function prepareManualCups(plan: FormatPlan): FormatPlan {
+  if (
+    plan.matches.some(
+      (m) =>
+        m.phase !== "group" &&
+        (m.status !== "scheduled" ||
+          m.home_score !== null ||
+          m.away_score !== null),
+    )
+  )
+    throw new Error(
+      "Ya hay partidos de copa iniciados o con resultados. Conservá esas llaves.",
+    );
+  const matches = plan.matches.filter((m) => m.phase === "group");
+  if (!matches.length) throw new Error("Generá primero la fase de grupos.");
+  return {
+    ...plan,
+    cups: [],
+    matches,
+    settings: { ...plan.settings, manualCups: true },
+    endsAt: new Date(
+      Math.max(
+        ...matches.map((m) => Date.parse(m.starts_at) + m.duration * 60000),
+      ),
+    ).toISOString(),
+  };
+}
+
+export function openCup(
+  input: FormatPlan,
+  phase: "gold" | "silver" | "milk",
+  entrants: 2 | 4 | 8,
+  start: string,
+  otherMatches: Match[] = [],
+): FormatPlan {
+  const plan = input.settings.manualCups
+    ? structuredClone(input)
+    : prepareManualCups(input);
+  const ranked = rankedTeams(plan);
+  if (!plan.settings[phase])
+    throw new Error("Esta copa no está habilitada en la configuración.");
+  if (plan.cups.some((c) => c.phase === phase))
+    throw new Error("Esta copa ya tiene las llaves abiertas.");
+  const phases = ["gold", "silver", "milk"] as const;
+  if (
+    phases
+      .slice(0, phases.indexOf(phase))
+      .some((p) => plan.settings[p] && !plan.cups.some((c) => c.phase === p))
+  )
+    throw new Error(
+      "Abrí primero Oro, después Plata y por último Leche, para respetar la clasificación.",
+    );
+  const used = new Set(plan.cups.flatMap((c) => c.seeds));
+  const available = ranked.map((_, i) => i).filter((i) => !used.has(i));
+  if (available.length < entrants)
+    throw new Error(
+      `Quedan ${available.length} equipos disponibles; esta llave necesita ${entrants}. Elegí una ronda menor.`,
+    );
+  const seeds = available.slice(0, entrants);
+  const groupMatches = plan.matches.filter((m) => m.phase === "group");
+  const earliest = Math.max(
+    Date.parse(start),
+    ...groupMatches.map(
+      (m) =>
+        Date.parse(m.starts_at) +
+        (m.duration + plan.settings.restMinutes) * 60000,
+    ),
+  );
+  if (!Number.isFinite(earliest))
+    throw new Error("Ingresá una hora válida para la copa.");
+  const ctx = groupMatches[0];
+  const reserved = [...otherMatches, ...plan.matches];
+  const possible = new Map<string, string[]>();
+  function teamPaths(m: Match): string[] {
+    return (["home", "away"] as const).flatMap((side) => {
+      if (m[`${side}_id`]) return [m[`${side}_id`]!];
+      const source = m[`${side}_source`];
+      if (source?.startsWith("winner:")) {
+        const parent = reserved.find((x) => x.id === source.slice(7));
+        return parent ? (possible.get(parent.id) ?? teamPaths(parent)) : [];
+      }
+      return [];
+    });
+  }
+  type CupSlot = {
+    id: string | null;
+    source: string;
+    teams: string[];
+    ready: number;
+  };
+  const slots = seeds.map((rank, i): CupSlot => ({
+    id: ranked[rank],
+    source: `seed:${phase}:${i + 1}`,
+    teams: [ranked[rank]],
+    ready: earliest,
+  }));
+  const order = (n: number): number[] =>
+    n === 2 ? [1, 2] : order(n / 2).flatMap((s) => [s, n + 1 - s]);
+  let current = order(entrants).map((i) => slots[i - 1]);
+  let round = 1;
+  const additions: Match[] = [];
+  let number = Math.max(0, ...reserved.map((m) => m.number));
+  while (current.length > 1) {
+    const next: CupSlot[] = [];
+    for (let i = 0; i < current.length; i += 2) {
+      const home = current[i],
+        away = current[i + 1];
+      const teams = [...home.teams, ...away.teams];
+      const choices = Array.from({ length: plan.settings.courts }, (_, c) => {
+        let at = Math.max(home.ready, away.ready);
+        for (let step = 0; step <= reserved.length; step++) {
+          const conflicts = reserved.filter((m) => {
+            const shared = teamPaths(m).some((id) => teams.includes(id));
+            const rest = shared ? plan.settings.restMinutes * 60000 : 0;
+            return (
+              (shared || m.court === c + 1) &&
+              at < Date.parse(m.starts_at) + m.duration * 60000 + rest &&
+              Date.parse(m.starts_at) <
+                at + plan.settings.matchMinutes * 60000 + rest
+            );
+          });
+          if (!conflicts.length) break;
+          at = Math.max(
+            ...conflicts.map(
+              (m) =>
+                Date.parse(m.starts_at) +
+                (m.duration +
+                  (teamPaths(m).some((id) => teams.includes(id))
+                    ? plan.settings.restMinutes
+                    : 0)) *
+                  60000,
+            ),
+          );
+        }
+        return { at, court: c + 1 };
+      }).sort((a, b) => a.at - b.at || a.court - b.court);
+      const choice = choices[0];
+      if (
+        choice.at + plan.settings.matchMinutes * 60000 >
+        Date.parse(plan.settings.end)
+      )
+        throw new Error(
+          "La copa no entra antes del fin máximo configurado. Elegí otra hora o una ronda menor.",
+        );
+      const m: Match = {
+        id: `${ctx.competition_id}-${phase}-opened-${additions.length + 1}`,
+        competition_id: ctx.competition_id,
+        event_id: ctx.event_id,
+        number: ++number,
+        phase,
+        group_name: null,
+        round,
+        home_id: home.id,
+        away_id: away.id,
+        home_source: home.source,
+        away_source: away.source,
+        starts_at: new Date(choice.at).toISOString(),
+        court: choice.court,
+        duration: plan.settings.matchMinutes,
+        status: "scheduled",
+        home_score: null,
+        away_score: null,
+        winner_id: null,
+        published: ctx.published,
+        version: 0,
+      };
+      reserved.push(m);
+      additions.push(m);
+      possible.set(m.id, teams);
+      next.push({
+        id: null,
+        source: `winner:${m.id}`,
+        teams,
+        ready: choice.at + (m.duration + plan.settings.restMinutes) * 60000,
+      });
+    }
+    current = next;
+    round++;
+  }
+  const matches = [...plan.matches, ...additions];
+  const conflicts = validateSchedule(
+    [...otherMatches, ...matches],
+    plan.settings.restMinutes,
+  );
+  if (conflicts.length) throw new Error(conflicts[0]);
+  return {
+    ...plan,
+    cups: [...plan.cups, { phase, seeds }],
+    matches,
+    endsAt: new Date(
+      Math.max(
+        ...matches.map((m) => Date.parse(m.starts_at) + m.duration * 60000),
+      ),
+    ).toISOString(),
+  };
+}
 type Slot = { id: string | null; source: string | null; possible: string[] };
 export function standings(
   teamIds: string[],
@@ -146,10 +355,22 @@ export class TournamentFormatEngine {
         0,
         Math.min(requested.length, Math.floor(n / 2)),
       );
-      if (minSize - 1 + (cups.length ? 1 : 0) < settings.minMatches) continue;
+      if (
+        minSize - 1 + (!settings.manualCups && cups.length ? 1 : 0) <
+        settings.minMatches
+      )
+        continue;
       try {
         candidates.push(
-          this.plan(teamIds, groupCount, cups, settings, context, start, end),
+          this.plan(
+            teamIds,
+            groupCount,
+            settings.manualCups ? [] : cups,
+            settings,
+            context,
+            start,
+            end,
+          ),
         );
       } catch {
         /* Another candidate can fit. */
@@ -262,7 +483,10 @@ export class TournamentFormatEngine {
       warnings.push(
         "Grupos de tamaños diferentes: comparación entre grupos según la regla configurada.",
       );
-    if (cupPhases.length < Number(s.gold) + Number(s.silver) + Number(s.milk))
+    if (
+      !s.manualCups &&
+      cupPhases.length < Number(s.gold) + Number(s.silver) + Number(s.milk)
+    )
       warnings.push(
         "Se redujo la cantidad de copas para que todas tengan al menos dos equipos.",
       );
@@ -275,6 +499,10 @@ export class TournamentFormatEngine {
           Math.floor(((i + 1) * ids.length) / cupPhases.length),
         ),
     }));
+    if (s.manualCups)
+      warnings.push(
+        "Las copas se abren desde Modo Torneo al terminar los grupos. Sus horarios se calculan al abrir cada llave.",
+      );
     for (const cup of cups) {
       // Seed identities are disjoint even before group winners are known. This
       // allows concurrent cups while preserving rest for every possible path.

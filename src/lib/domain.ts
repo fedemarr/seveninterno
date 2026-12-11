@@ -160,6 +160,7 @@ export interface Standing {
   points: number;
 }
 export interface TournamentSettings {
+  manualCups?: boolean;
   minGroupMatches: number;
   courts: number;
   start: string;

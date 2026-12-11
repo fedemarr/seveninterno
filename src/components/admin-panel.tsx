@@ -45,6 +45,7 @@ import { RegistrationStats } from "./registration-stats";
 import { matchesPayment } from "@/lib/registration-stats";
 import { CompetitionSetup } from "./competition-setup";
 import { AutomaticTeams } from "./automatic-teams";
+import { CupControls } from "./cup-controls";
 import { OnsitePlayerForm } from "./onsite-player-form";
 import { eligibleForCompetition } from "@/lib/competition-setup";
 import { LateAssignment } from "./late-assignment";
@@ -1338,10 +1339,28 @@ export function AdminPanel({
           )}
           {["fixture", "torneo", "resultados", "copas"].includes(section) && (
             <>
+              {compPlan && (
+                <>
+                  <h2>Tablas de los grupos</h2>
+                  <p className="muted">
+                    Se actualizan al confirmar cada resultado.
+                  </p>
+                  <StandingsTables
+                    plans={[{ competition_id: competition, plan: compPlan }]}
+                    teams={d.teams}
+                    matches={compMatches}
+                  />
+                </>
+              )}
               <div className="admin-toolbar">
                 {compSelect}
                 <Button
-                  disabled={loading || !competition}
+                  disabled={
+                    loading ||
+                    !competition ||
+                    !compPlan ||
+                    Boolean(compPlan.settings.manualCups)
+                  }
                   onClick={() =>
                     confirm(
                       "¿Confirmar clasificados de los grupos completos? Los cruces se actualizarán según las reglas guardadas.",
@@ -1356,6 +1375,24 @@ export function AdminPanel({
                   <Trophy size={18} /> Confirmar clasificados
                 </Button>
               </div>
+              {compPlan && (
+                <CupControls
+                  key={competition}
+                  plan={{ ...compPlan, matches: compMatches }}
+                  competitionId={competition}
+                  busy={loading}
+                  readOnly={
+                    d.role === "scorer" || d.event.state === "TORNEO_FINALIZADO"
+                  }
+                  inProgress={d.event.state === "TORNEO_EN_CURSO"}
+                  onCommand={(command, text) =>
+                    confirm(text, command, "Copas actualizadas.")
+                  }
+                />
+              )}
+              {section === "torneo" && (
+                <CupBrackets matches={compMatches} teams={d.teams} />
+              )}
               {section === "copas" ? (
                 <CupBrackets matches={compMatches} teams={d.teams} />
               ) : (
@@ -1557,13 +1594,6 @@ export function AdminPanel({
                         Configurar torneo
                       </Link>
                     </div>
-                  )}
-                  {compPlan && (
-                    <StandingsTables
-                      plans={[{ competition_id: competition, plan: compPlan }]}
-                      teams={d.teams}
-                      matches={compMatches}
-                    />
                   )}
                 </>
               )}
@@ -2065,6 +2095,7 @@ function TournamentForm({
           gold: checked(fd, "gold"),
           silver: checked(fd, "silver"),
           milk: checked(fd, "milk"),
+          manualCups: checked(fd, "manualCups"),
           winPoints: asNumber(fd, "win"),
           drawPoints: asNumber(fd, "draw"),
           lossPoints: asNumber(fd, "loss"),
@@ -2081,7 +2112,7 @@ function TournamentForm({
             type="datetime-local"
             name="start"
             required
-            defaultValue={eventDate ? `${eventDate}T10:00` : ""}
+            defaultValue={eventDate ? `${eventDate}T11:00` : ""}
           />
         </Field>
         <Field label="Fin máximo (hora local)">
@@ -2175,6 +2206,14 @@ function TournamentForm({
         </Field>
       </div>
       <div className="inline-checks">
+        <label className="check-label">
+          <input
+            name="manualCups"
+            type="checkbox"
+            defaultChecked={s.manualCups ?? true}
+          />
+          Abrir las copas manualmente al terminar los grupos
+        </label>
         {[
           { key: "gold", name: "Copa de Oro" },
           { key: "silver", name: "Copa de Plata" },

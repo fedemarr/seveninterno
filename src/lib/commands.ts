@@ -12,6 +12,7 @@ const competitionData = z.object({
   authorization_note: z.string().max(500),
 });
 export const settingsSchema = z.object({
+  manualCups: z.boolean().optional(),
   minGroupMatches: z.number().int().min(0).max(23).default(3),
   courts: z.number().int().min(1).max(8),
   start: z.string().datetime({ offset: true }),
@@ -170,6 +171,19 @@ export const commandSchema = z.object({
     z.object({
       type: z.literal("tournament.generate"),
       data: z.object({ competition_id: id, settings: settingsSchema }),
+    }),
+    z.object({
+      type: z.literal("cups.prepare"),
+      data: z.object({ competition_id: id }),
+    }),
+    z.object({
+      type: z.literal("cup.open"),
+      data: z.object({
+        competition_id: id,
+        phase: z.enum(["gold", "silver", "milk"]),
+        entrants: z.union([z.literal(2), z.literal(4), z.literal(8)]),
+        start: z.string().datetime({ offset: true }),
+      }),
     }),
     z.object({
       type: z.literal("match.result"),

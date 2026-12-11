@@ -2234,6 +2234,16 @@ td:not(:first-child) {
   letter-spacing: 0.12em;
   margin-bottom: 0;
 }
+.bracket-matches {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-around;
+  gap: 24px;
+}
+.bracket-round {
+  justify-content: flex-start;
+}
 .champion {
   display: flex;
   align-items: center;
@@ -2547,6 +2557,35 @@ td:not(:first-child) {
 }
 .registration-stats {
   margin-bottom: 24px;
+}
+.cup-controls {
+  margin: 24px 0;
+}
+.cup-opening-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+.cup-opening-grid article {
+  padding: 18px;
+  border: 1px solid #dce5f3;
+  border-radius: 12px;
+}
+.cup-opening-grid label,
+.cup-opening-grid small {
+  display: block;
+  margin: 12px 0;
+}
+.cup-controls > label {
+  display: block;
+  max-width: 360px;
+  margin: 16px 0;
+}
+.cup-opening-grid .btn {
+  white-space: normal;
+  height: auto;
+  min-height: 44px;
 }
 .registration-stat-totals {
   display: grid;

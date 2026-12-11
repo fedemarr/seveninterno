@@ -238,6 +238,25 @@ declare e public.events;actor_role text;op text;data jsonb;item jsonb;sub jsonb;
    if exists(select 1 from public.teams where competition_id=comp and not published) then raise exception 'PUBLISH_TEAMS_FIRST';end if;
    update public.tournament_plans set published=true,version=version+1 where competition_id=comp and event_id=e.id;
    update public.matches set published=true,version=version+1 where competition_id=comp and event_id=e.id;
+ elsif op='cups.save' then
+   comp:=(data->>'competition_id')::uuid;
+   if e.state='TORNEO_FINALIZADO' then raise exception 'TOURNAMENT_STARTED';end if;
+   if not exists(select 1 from public.tournament_plans where competition_id=comp and event_id=e.id) then raise exception 'NOT_FOUND';end if;
+   if coalesce((select (plan->'settings'->>'manualCups')::boolean from public.tournament_plans where competition_id=comp),false) then
+     if data->>'phase' is null and exists(select 1 from public.matches where competition_id=comp and phase<>'group') then raise exception 'CUP_ALREADY_OPEN';end if;
+     if exists(select 1 from public.matches where competition_id=comp and phase=data->>'phase') then raise exception 'CUP_ALREADY_OPEN';end if;
+   else
+     if exists(select 1 from public.matches where competition_id=comp and phase<>'group' and (status<>'scheduled' or home_score is not null or away_score is not null)) then raise exception 'CUP_ALREADY_STARTED';end if;
+     delete from public.matches where competition_id=comp and phase<>'group';
+   end if;
+   if data->>'phase' is not null then
+     if e.state<>'TORNEO_EN_CURSO' or not exists(select 1 from public.matches where competition_id=comp and phase='group') or exists(select 1 from public.matches where competition_id=comp and phase='group' and status<>'finished') then raise exception 'FINISH_GROUPS_FIRST';end if;
+     for item in select * from jsonb_array_elements(data->'plan'->'matches') where value->>'phase'=data->>'phase' loop
+       insert into public.matches(id,event_id,competition_id,number,phase,group_name,round,home_id,away_id,home_source,away_source,starts_at,court,duration,published)
+       values(item->>'id',e.id,comp,(item->>'number')::int,item->>'phase',null,(item->>'round')::int,nullif(item->>'home_id','')::uuid,nullif(item->>'away_id','')::uuid,item->>'home_source',item->>'away_source',(item->>'starts_at')::timestamptz,(item->>'court')::int,(item->>'duration')::int,(select published from public.tournament_plans where competition_id=comp));
+     end loop;
+   end if;
+   update public.tournament_plans set plan=data->'plan',version=version+1 where competition_id=comp and event_id=e.id;
  elsif op='results.apply' then
    for item in select * from jsonb_array_elements(data->'matches') loop
      update public.matches set home_id=nullif(item->>'home_id','')::uuid,away_id=nullif(item->>'away_id','')::uuid,home_score=(item->>'home_score')::int,away_score=(item->>'away_score')::int,winner_id=nullif(item->>'winner_id','')::uuid,status=item->>'status',version=version+1 where id=item->>'id' and event_id=e.id;
