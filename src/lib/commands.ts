@@ -173,6 +173,13 @@ export const commandSchema = z.object({
       data: z.object({ competition_id: id, settings: settingsSchema }),
     }),
     z.object({
+      type: z.literal("tournament.delete"),
+      data: z.object({
+        competition_id: id,
+        confirmation: z.literal("ELIMINAR"),
+      }),
+    }),
+    z.object({
       type: z.literal("cups.prepare"),
       data: z.object({ competition_id: id }),
     }),

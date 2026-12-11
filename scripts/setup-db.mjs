@@ -91,6 +91,9 @@ try {
   await client.query(
     await readFile("supabase/migrations/013_manual_cups.sql", "utf8"),
   );
+  await client.query(
+    await readFile("supabase/migrations/014_tournament_delete.sql", "utf8"),
+  );
   const check = await client.query(
     "select (select count(*) from public.categories) as categories,(select count(*) from public.positions) as positions,(select count(*) from pg_tables where schemaname='public' and rowsecurity) as protected_tables",
   );

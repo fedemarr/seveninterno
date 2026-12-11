@@ -224,6 +224,17 @@ declare e public.events;actor_role text;op text;data jsonb;item jsonb;sub jsonb;
    end if;
  elsif op='teams.publish' then
    update public.teams set published=true,version=version+1 where event_id=e.id and competition_id=(data->>'competition_id')::uuid;
+ elsif op='tournament.delete' then
+   comp:=(data->>'competition_id')::uuid;
+   if data->>'confirmation' is distinct from 'ELIMINAR' then raise exception 'CONFIRM_DELETE_TOURNAMENT';end if;
+   if not exists(select 1 from public.competitions where id=comp and event_id=e.id) then raise exception 'NOT_FOUND';end if;
+   if not exists(select 1 from public.tournament_plans where competition_id=comp and event_id=e.id) and not exists(select 1 from public.matches where competition_id=comp and event_id=e.id) then raise exception 'NOT_FOUND';end if;
+   if e.state in ('TORNEO_EN_CURSO','TORNEO_FINALIZADO') or exists(select 1 from public.matches where competition_id=comp and (status<>'scheduled' or home_score is not null or away_score is not null)) then raise exception 'TOURNAMENT_STARTED';end if;
+   delete from public.matches where competition_id=comp and event_id=e.id;
+   delete from public.tournament_plans where competition_id=comp and event_id=e.id;
+   if e.state='TORNEO_CONFIGURADO' and not exists(select 1 from public.tournament_plans where event_id=e.id and published) then
+     update public.events set state=case when exists(select 1 from public.teams where event_id=e.id and published) then 'EQUIPOS_PUBLICADOS' else 'PREPARACION_EQUIPOS' end where id=e.id;
+   end if;
  elsif op='tournament.save' then
    comp:=(data->>'competition_id')::uuid;
    if e.state in ('TORNEO_EN_CURSO','TORNEO_FINALIZADO') or exists(select 1 from public.matches where competition_id=comp and status<>'scheduled') then raise exception 'TOURNAMENT_STARTED';end if;

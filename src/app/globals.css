@@ -2561,6 +2561,10 @@ td:not(:first-child) {
 .cup-controls {
   margin: 24px 0;
 }
+.admin-shell .tournament-delete {
+  color: #a32632;
+  border-color: #e9b8bf;
+}
 .cup-opening-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));

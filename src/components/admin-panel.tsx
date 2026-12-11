@@ -26,6 +26,7 @@ import {
   Save,
   ArrowRight,
   ShieldCheck,
+  Trash2,
 } from "lucide-react";
 import type { AdminSnapshot } from "@/lib/data";
 import type { AdminCommand } from "@/lib/commands";
@@ -230,6 +231,10 @@ export function AdminPanel({
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
+      if (command.type === "tournament.delete") {
+        setPlanPreview(null);
+        setMatchEdit(null);
+      }
       setMessage(
         result.automatic_notice
           ? `${success} ${result.automatic_notice}`
@@ -1374,7 +1379,48 @@ export function AdminPanel({
                 >
                   <Trophy size={18} /> Confirmar clasificados
                 </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="tournament-delete"
+                  disabled={
+                    loading ||
+                    d.role === "scorer" ||
+                    (!compPlan && !compMatches.length) ||
+                    ["TORNEO_EN_CURSO", "TORNEO_FINALIZADO"].includes(
+                      d.event.state,
+                    ) ||
+                    compMatches.some(
+                      (m) =>
+                        m.status !== "scheduled" ||
+                        m.home_score !== null ||
+                        m.away_score !== null,
+                    )
+                  }
+                  onClick={() =>
+                    confirm(
+                      `¿Eliminar el torneo de ${selectedGroup?.name ?? "esta competencia"}? Se borrarán las zonas, el fixture y las llaves de copas. Se conservan todos los jugadores, pagos y equipos. Después podrás generar un torneo nuevo.`,
+                      {
+                        type: "tournament.delete",
+                        data: {
+                          competition_id: competition,
+                          confirmation: "ELIMINAR",
+                        },
+                      },
+                      "Torneo eliminado. Los jugadores, pagos y equipos se conservaron. Ya podés generar otro fixture.",
+                    )
+                  }
+                >
+                  <Trash2 size={18} /> Eliminar torneo / reiniciar fixture
+                </Button>
               </div>
+              {(compPlan || compMatches.length > 0) && (
+                <p className="muted">
+                  Podés eliminar el fixture para generarlo de nuevo antes de
+                  comenzar. Si el torneo ya empezó o tiene resultados, se
+                  conserva su historial.
+                </p>
+              )}
               {compPlan && (
                 <CupControls
                   key={competition}

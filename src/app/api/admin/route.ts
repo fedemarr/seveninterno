@@ -344,6 +344,24 @@ export async function POST(request: Request) {
       data = { competition_id: competitionId, plan };
       preview = plan;
     }
+    if (command.type === "tournament.delete") {
+      if (
+        ["TORNEO_EN_CURSO", "TORNEO_FINALIZADO"].includes(
+          snapshot.event.state,
+        ) ||
+        snapshot.matches.some(
+          (m) =>
+            m.competition_id === competitionId &&
+            (m.status !== "scheduled" ||
+              m.home_score !== null ||
+              m.away_score !== null),
+        )
+      ) {
+        throw new Error(
+          "Solo se puede eliminar un torneo que todavía no empezó y no tiene resultados.",
+        );
+      }
+    }
     if (command.type === "classify") {
       const saved = snapshot.plans.find(
         (p) => p.competition_id === competitionId,
