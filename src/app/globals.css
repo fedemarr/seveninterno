@@ -511,6 +511,7 @@
 }
 .evaluation-toolbar {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 20px;
@@ -519,6 +520,16 @@
 .evaluation-toolbar .search-input {
   width: 100%;
   max-width: 380px;
+}
+.evaluation-status-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  min-width: min(100%, 200px);
+}
+.evaluation-status-filter select {
+  min-height: 44px;
 }
 .evaluation-toolbar p {
   font-size: 11px;

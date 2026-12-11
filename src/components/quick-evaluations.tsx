@@ -15,8 +15,13 @@ export function QuickEvaluations({
   onRate: (player: Registration, level: "A" | "B" | "C") => void;
 }) {
   const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("all");
   const active = players.filter((p) => p.active);
   const visible = active
+    .filter(
+      (p) =>
+        status === "all" || (status === "rated" ? Boolean(p.level) : !p.level),
+    )
     .filter((p) =>
       `${p.first_name} ${p.last_name}`
         .toLocaleLowerCase("es")
@@ -50,11 +55,28 @@ export function QuickEvaluations({
             onChange={(e) => setSearch(e.target.value)}
           />
         </label>
+        <label className="evaluation-status-filter">
+          Estado de nivelación
+          <select
+            aria-label="Filtrar por estado de nivelación"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            <option value="all">Todos ({active.length})</option>
+            <option value="rated">Ya nivelados ({evaluated})</option>
+            <option value="unrated">
+              Sin nivelar ({active.length - evaluated})
+            </option>
+          </select>
+        </label>
         <p>
           <strong>A</strong> Alto <span>·</span> <strong>B</strong> Intermedio{" "}
           <span>·</span> <strong>C</strong> Inicial
         </p>
       </div>
+      <p className="evaluation-private-note" role="status">
+        {visible.length} jugadores con los filtros seleccionados.
+      </p>
       <ul className="evaluation-list">
         {visible.map((player) => (
           <li key={player.id}>
@@ -99,7 +121,11 @@ export function QuickEvaluations({
       {!visible.length && (
         <p className="evaluation-empty">
           {active.length
-            ? "No encontramos jugadores con ese nombre."
+            ? search
+              ? "No encontramos jugadores con ese nombre y estado de nivelación."
+              : status === "unrated"
+                ? "Todos los jugadores activos ya tienen nivel guardado."
+                : "Todavía no hay jugadores con este estado de nivelación."
             : "Todavía no hay jugadores para evaluar."}
         </p>
       )}
