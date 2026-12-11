@@ -27,7 +27,7 @@ export function RosterBoard({
   teams: Team[];
   busy: boolean;
   onMove: (playerId: string, teamId: string) => Promise<void>;
-  onAdd: (teamId: string) => void;
+  onAdd?: (teamId: string) => void;
 }) {
   const id = useId(),
     [active, setActive] = useState<string | null>(null),
@@ -69,8 +69,9 @@ export function RosterBoard({
   return (
     <div className="roster-board">
       <p className="roster-help">
-        Arrastrá un jugador al equipo de destino o usá el botón ↔. Los
-        movimientos manuales quedan fijados.
+        Arrastrá el nombre de un jugador al equipo de destino. En celular,
+        mantenelo apretado y movelo, o usá el botón ↔. El cambio se guarda y
+        queda fijado para que el automático lo respete.
       </p>
       {feedback && (
         <p
@@ -138,7 +139,7 @@ function TeamDropCard({
   teams: Team[];
   disabled: boolean;
   onMove: (playerId: string, teamId: string) => Promise<void>;
-  onAdd: (teamId: string) => void;
+  onAdd?: (teamId: string) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: team.id, disabled });
   const members = data.members.filter((m) => m.team_id === team.id),
@@ -183,17 +184,19 @@ function TeamDropCard({
           Soltá un jugador acá para incorporarlo.
         </p>
       )}
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        className="roster-add-player"
-        disabled={disabled}
-        onClick={() => onAdd(team.id)}
-      >
-        <Plus size={16} />
-        Agregar jugador a este equipo
-      </Button>
+      {onAdd && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="roster-add-player"
+          disabled={disabled}
+          onClick={() => onAdd(team.id)}
+        >
+          <Plus size={16} />
+          Agregar jugador a este equipo
+        </Button>
+      )}
     </section>
   );
 }
@@ -220,7 +223,6 @@ function PlayerRow({
       className={`roster-player ${isDragging ? "is-dragging" : ""}`}
     >
       <button
-        ref={setActivatorNodeRef}
         type="button"
         className="roster-drag-handle"
         {...attributes}
@@ -230,7 +232,15 @@ function PlayerRow({
       >
         <GripVertical size={18} />
       </button>
-      <span className="roster-player-name">
+      <button
+        ref={setActivatorNodeRef}
+        type="button"
+        className="roster-player-name roster-name-handle"
+        {...attributes}
+        {...listeners}
+        aria-label={`Arrastrar a ${player.first_name} ${player.last_name}`}
+        disabled={disabled}
+      >
         {player.first_name} {player.last_name}
         {locked && (
           <small className="roster-fixed">
@@ -238,7 +248,7 @@ function PlayerRow({
             Fijado
           </small>
         )}
-      </span>
+      </button>
       <b className={`level level-${player.level ?? "none"}`}>
         {player.level ?? "B*"}
       </b>

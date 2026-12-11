@@ -46,6 +46,7 @@ import { RegistrationStats } from "./registration-stats";
 import { matchesPayment } from "@/lib/registration-stats";
 import { CompetitionSetup } from "./competition-setup";
 import { AutomaticTeams } from "./automatic-teams";
+import { RosterBoard } from "./roster-board";
 import { CupControls } from "./cup-controls";
 import { OnsitePlayerForm } from "./onsite-player-form";
 import { eligibleForCompetition } from "@/lib/competition-setup";
@@ -252,6 +253,26 @@ export function AdminPanel({
   const run = (command: AdminCommand, success?: string) => {
     void act(command, success).catch(() => {});
   };
+  async function moveRosterPlayer(playerId: string, teamId: string) {
+    const member = d.members.find((m) => m.registration_id === playerId);
+    if (!member)
+      throw new Error("El jugador ya no está en un equipo. Recargá la página.");
+    await act(
+      {
+        type: "member.move",
+        data: {
+          registration_id: playerId,
+          team_id: teamId,
+          captain: member.captain,
+          substitute: member.substitute,
+          locked: true,
+          override_lock: true,
+          impact_confirmed: true,
+        },
+      },
+      "Jugador movido. La asignación manual queda fijada.",
+    );
+  }
   const paid = d.registrations.filter(
     (r) => r.payment_status === "PAGO_CONFIRMADO" && r.active,
   );
@@ -693,26 +714,7 @@ export function AdminPanel({
                 setAddingTeamId(teamId ?? "");
                 setAdding(true);
               }}
-              onMove={async (playerId, teamId) => {
-                const member = d.members.find(
-                  (m) => m.registration_id === playerId,
-                );
-                await act(
-                  {
-                    type: "member.move",
-                    data: {
-                      registration_id: playerId,
-                      team_id: teamId,
-                      captain: member?.captain ?? false,
-                      substitute: member?.substitute ?? false,
-                      locked: true,
-                      override_lock: true,
-                      impact_confirmed: true,
-                    },
-                  },
-                  "Jugador movido. La asignación manual queda fijada.",
-                );
-              }}
+              onMove={moveRosterPlayer}
             />
           )}
           {section === "generador" && !selectedGroup?.automatic_teams && (
@@ -966,142 +968,158 @@ export function AdminPanel({
                   <ArrowUpRight size={18} /> Publicar equipos
                 </Button>
               </div>
-              <div className="teams-grid admin-teams">
-                {compTeams.map((t) => (
-                  <section className="admin-card" key={`${t.id}-${t.version}`}>
-                    <Form
-                      onSubmit={(fd) =>
-                        run({
-                          type: "team.update",
-                          data: {
-                            id: t.id,
-                            name: text(fd, "name"),
-                            color: text(fd, "color"),
-                          },
-                        })
-                      }
+              <RosterBoard
+                data={d}
+                teams={[...compTeams].sort((a, b) =>
+                  a.name.localeCompare(b.name, "es", { numeric: true }),
+                )}
+                busy={loading}
+                onMove={moveRosterPlayer}
+              />
+              <details className="team-advanced-settings">
+                <summary>
+                  Editar nombres, colores, capitanes y opciones de los planteles
+                </summary>
+                <div className="teams-grid admin-teams">
+                  {compTeams.map((t) => (
+                    <section
+                      className="admin-card"
+                      key={`${t.id}-${t.version}`}
                     >
-                      <div className="team-title-edit">
-                        <input
-                          aria-label="Nombre del equipo"
-                          name="name"
-                          defaultValue={t.name}
-                          required
-                          minLength={2}
-                          maxLength={60}
-                        />
-                        <input
-                          aria-label="Color del equipo"
-                          name="color"
-                          type="color"
-                          defaultValue={t.color}
-                        />
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={loading}
-                          aria-label="Guardar nombre y color"
-                        >
-                          <Save size={17} />
-                        </Button>
-                      </div>
-                    </Form>
-                    <p className="muted">
-                      {t.published ? "Publicado" : "Borrador"} ·{" "}
-                      {d.members.filter((m) => m.team_id === t.id).length}{" "}
-                      jugadores · Nivel total{" "}
+                      <Form
+                        onSubmit={(fd) =>
+                          run({
+                            type: "team.update",
+                            data: {
+                              id: t.id,
+                              name: text(fd, "name"),
+                              color: text(fd, "color"),
+                            },
+                          })
+                        }
+                      >
+                        <div className="team-title-edit">
+                          <input
+                            aria-label="Nombre del equipo"
+                            name="name"
+                            defaultValue={t.name}
+                            required
+                            minLength={2}
+                            maxLength={60}
+                          />
+                          <input
+                            aria-label="Color del equipo"
+                            name="color"
+                            type="color"
+                            defaultValue={t.color}
+                          />
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={loading}
+                            aria-label="Guardar nombre y color"
+                          >
+                            <Save size={17} />
+                          </Button>
+                        </div>
+                      </Form>
+                      <p className="muted">
+                        {t.published ? "Publicado" : "Borrador"} ·{" "}
+                        {d.members.filter((m) => m.team_id === t.id).length}{" "}
+                        jugadores · Nivel total{" "}
+                        {d.members
+                          .filter((m) => m.team_id === t.id)
+                          .reduce((s, m) => {
+                            const l = d.registrations.find(
+                              (r) => r.id === m.registration_id,
+                            )?.level;
+                            return s + (l === "A" ? 3 : l === "C" ? 1 : 2);
+                          }, 0)}
+                      </p>
                       {d.members
                         .filter((m) => m.team_id === t.id)
-                        .reduce((s, m) => {
-                          const l = d.registrations.find(
-                            (r) => r.id === m.registration_id,
-                          )?.level;
-                          return s + (l === "A" ? 3 : l === "C" ? 1 : 2);
-                        }, 0)}
-                    </p>
-                    {d.members
-                      .filter((m) => m.team_id === t.id)
-                      .map((m) => (
-                        <details key={m.id} className="member-editor">
-                          <summary>
-                            {playerName(m.registration_id)}{" "}
-                            {m.captain ? "· C" : ""}
-                            {m.substitute ? " · S" : ""}
-                            {m.locked ? " · Bloqueado" : ""}
-                          </summary>
-                          <Form
-                            onSubmit={(fd) =>
-                              run({
-                                type: "member.move",
-                                data: {
-                                  registration_id: m.registration_id,
-                                  team_id: text(fd, "team"),
-                                  captain: checked(fd, "captain"),
-                                  substitute: checked(fd, "substitute"),
-                                  locked: checked(fd, "locked"),
-                                  override_lock: checked(fd, "override"),
-                                  impact_confirmed: checked(fd, "impact"),
-                                },
-                              })
-                            }
-                          >
-                            <Field label="Mover a">
-                              <select name="team" defaultValue={t.id}>
-                                <option value="">Quitar del plantel</option>
-                                {d.teams.map((team) => (
-                                  <option key={team.id} value={team.id}>
-                                    {team.name} ·{" "}
-                                    {
-                                      d.competitions.find(
-                                        (c) => c.id === team.competition_id,
-                                      )?.name
-                                    }
-                                  </option>
-                                ))}
-                              </select>
-                            </Field>
-                            <label className="check-label">
-                              <input
-                                type="checkbox"
-                                name="captain"
-                                defaultChecked={m.captain}
-                              />
-                              Capitán
-                            </label>
-                            <label className="check-label">
-                              <input
-                                type="checkbox"
-                                name="substitute"
-                                defaultChecked={m.substitute}
-                              />
-                              Suplente
-                            </label>
-                            <label className="check-label">
-                              <input
-                                type="checkbox"
-                                name="locked"
-                                defaultChecked={m.locked}
-                              />
-                              Bloquear asignación
-                            </label>
-                            <label className="check-label">
-                              <input type="checkbox" name="override" />
-                              Autorizar cambio de un bloqueo previo
-                            </label>
-                            <label className="check-label">
-                              <input type="checkbox" name="impact" />
-                              Revisé las reglas de participación para este
-                              cambio
-                            </label>
-                            <Button disabled={loading} size="sm">
-                              Guardar movimiento
-                            </Button>
-                          </Form>
-                        </details>
-                      ))}
-                  </section>
-                ))}
-              </div>
+                        .map((m) => (
+                          <details key={m.id} className="member-editor">
+                            <summary>
+                              {playerName(m.registration_id)}{" "}
+                              {m.captain ? "· C" : ""}
+                              {m.substitute ? " · S" : ""}
+                              {m.locked ? " · Bloqueado" : ""}
+                            </summary>
+                            <Form
+                              onSubmit={(fd) =>
+                                run({
+                                  type: "member.move",
+                                  data: {
+                                    registration_id: m.registration_id,
+                                    team_id: text(fd, "team"),
+                                    captain: checked(fd, "captain"),
+                                    substitute: checked(fd, "substitute"),
+                                    locked: checked(fd, "locked"),
+                                    override_lock: checked(fd, "override"),
+                                    impact_confirmed: checked(fd, "impact"),
+                                  },
+                                })
+                              }
+                            >
+                              <Field label="Mover a">
+                                <select name="team" defaultValue={t.id}>
+                                  <option value="">Quitar del plantel</option>
+                                  {d.teams.map((team) => (
+                                    <option key={team.id} value={team.id}>
+                                      {team.name} ·{" "}
+                                      {
+                                        d.competitions.find(
+                                          (c) => c.id === team.competition_id,
+                                        )?.name
+                                      }
+                                    </option>
+                                  ))}
+                                </select>
+                              </Field>
+                              <label className="check-label">
+                                <input
+                                  type="checkbox"
+                                  name="captain"
+                                  defaultChecked={m.captain}
+                                />
+                                Capitán
+                              </label>
+                              <label className="check-label">
+                                <input
+                                  type="checkbox"
+                                  name="substitute"
+                                  defaultChecked={m.substitute}
+                                />
+                                Suplente
+                              </label>
+                              <label className="check-label">
+                                <input
+                                  type="checkbox"
+                                  name="locked"
+                                  defaultChecked={m.locked}
+                                />
+                                Bloquear asignación
+                              </label>
+                              <label className="check-label">
+                                <input type="checkbox" name="override" />
+                                Autorizar cambio de un bloqueo previo
+                              </label>
+                              <label className="check-label">
+                                <input type="checkbox" name="impact" />
+                                Revisé las reglas de participación para este
+                                cambio
+                              </label>
+                              <Button disabled={loading} size="sm">
+                                Guardar movimiento
+                              </Button>
+                            </Form>
+                          </details>
+                        ))}
+                    </section>
+                  ))}
+                </div>
+              </details>
               {!compTeams.length && (
                 <div className="admin-empty">
                   <Shirt size={40} />
