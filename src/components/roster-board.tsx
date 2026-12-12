@@ -145,7 +145,11 @@ function TeamDropCard({
   const members = data.members.filter((m) => m.team_id === team.id),
     players = members
       .map((m) => data.registrations.find((p) => p.id === m.registration_id))
-      .filter((p) => p !== undefined);
+      .filter((p) => p !== undefined)
+      .sort((a, b) => {
+        const order = { A: 0, B: 1, C: 2 };
+        return (a.level ? order[a.level] : 3) - (b.level ? order[b.level] : 3);
+      });
   return (
     <section
       ref={setNodeRef}
