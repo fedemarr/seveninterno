@@ -163,11 +163,49 @@ function TeamDropCard({
             ? `En formación · faltan ${7 - players.length} para completar 7`
             : "Borrador listo"}
       </small>
+      <details className="roster-category-summary">
+        <summary>Distribución por categoría y nivel</summary>
+        <div className="table-scroll">
+          <table className="roster-category-table">
+            <thead>
+              <tr>
+                <th>Categoría</th>
+                <th>A</th>
+                <th>B</th>
+                <th>C</th>
+                <th>Sin nivel</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.categories
+                .filter((c) => players.some((p) => p.category_id === c.id))
+                .map((c) => (
+                  <tr key={c.id}>
+                    <th scope="row">{c.name}</th>
+                    {(["A", "B", "C", null] as const).map((level) => (
+                      <td key={level ?? "none"}>
+                        {
+                          players.filter(
+                            (p) => p.category_id === c.id && p.level === level,
+                          ).length
+                        }
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
       <ul>
         {players.map((player) => (
           <PlayerRow
             key={player.id}
             player={player}
+            categoryName={
+              data.categories.find((c) => c.id === player.category_id)?.name ??
+              ""
+            }
             team={team}
             teams={teams}
             locked={Boolean(
@@ -202,6 +240,7 @@ function TeamDropCard({
 }
 function PlayerRow({
   player,
+  categoryName,
   team,
   teams,
   locked,
@@ -209,6 +248,7 @@ function PlayerRow({
   onMove,
 }: {
   player: Registration;
+  categoryName: string;
   team: Team;
   teams: Team[];
   locked: boolean;
@@ -242,6 +282,7 @@ function PlayerRow({
         disabled={disabled}
       >
         {player.first_name} {player.last_name}
+        <small className="roster-player-category">{categoryName}</small>
         {locked && (
           <small className="roster-fixed">
             <LockKeyhole size={10} />

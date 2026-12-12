@@ -2,7 +2,11 @@
 import { useState } from "react";
 import type { AdminSnapshot } from "@/lib/data";
 import type { AdminCommand } from "@/lib/commands";
-import { suggestLateTeam, type BalanceTeam } from "@/lib/engines/balance";
+import {
+  suggestLateTeam,
+  distributionCounts,
+  type BalanceTeam,
+} from "@/lib/engines/balance";
 import { Button } from "./ui/button";
 export function LateAssignment({
   data: d,
@@ -39,6 +43,9 @@ export function LateAssignment({
       ),
       forwards,
       backs: players.length - forwards,
+      ...distributionCounts(
+        players.map((p) => ({ categoryId: p.category_id, level: p.level })),
+      ),
     };
   });
   let suggestions: { teamIndex: number; cost: number }[] = [];
@@ -49,6 +56,7 @@ export function LateAssignment({
       suggestions = suggestLateTeam(
         {
           id: player.id,
+          categoryId: player.category_id,
           level: player.level,
           position: position.name,
           group: position.group,
@@ -80,8 +88,8 @@ export function LateAssignment({
     <section className="admin-card">
       <h2>Sugerencia para un alta tardía</h2>
       <p className="muted">
-        Compara cantidad de jugadores, nivel y forwards/backs. No cambia ningún
-        plantel hasta que apruebes un destino.
+        Compara categoría y nivel juntos, cantidad de jugadores y
+        forwards/backs. No cambia ningún plantel hasta que apruebes un destino.
       </p>
       <div className="form-grid">
         <label>

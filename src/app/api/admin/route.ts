@@ -271,6 +271,7 @@ export async function POST(request: Request) {
         return {
           id: r.id,
           age: r.age,
+          categoryId: r.category_id,
           level: r.level,
           group: position.group,
           position: position.name,

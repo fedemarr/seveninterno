@@ -11,6 +11,7 @@ import { eligibleForCompetition } from "../competition-setup";
 import {
   generateBalancedTeams,
   suggestLateTeam,
+  distributionCounts,
   type BalancePlayer,
 } from "./balance";
 
@@ -63,6 +64,7 @@ export function planAutomaticTeams(
     return {
       id: p.id,
       age: p.age,
+      categoryId: p.category_id,
       level: p.level,
       position: position.name,
       group: position.group,
@@ -124,6 +126,9 @@ export function planAutomaticTeams(
           ),
           forwards,
           backs: players.length - forwards,
+          ...distributionCounts(
+            players.map((p) => ({ categoryId: p.category_id, level: p.level })),
+          ),
         };
       });
       const choices = suggestLateTeam(

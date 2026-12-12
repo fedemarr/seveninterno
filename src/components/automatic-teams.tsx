@@ -55,8 +55,8 @@ export function AutomaticTeams({
           <div>
             <h2>Confirmás jugadores. Los equipos se arman solos.</h2>
             <p>
-              Todas las categorías mezcladas, equilibradas por A/B/C, edad y
-              posición.
+              Reparte los A, B y C de cada categoría entre los equipos, y
+              equilibra edad y posición.
             </p>
           </div>
           <span
@@ -104,7 +104,7 @@ export function AutomaticTeams({
         <p className="muted">
           {frozen
             ? "El fixture o los planteles ya están preparados: los nuevos confirmados se suman a equipos existentes. Se conservan los partidos."
-            : "Desde el inicio se preparan al menos 4 equipos en borrador y se reparten los confirmados por nivel, edad y posición. Se suman equipos cuando crece la cantidad de jugadores; no necesitás generar propuestas."}
+            : "Se equilibran categoría y nivel juntos: los A de cada categoría se reparten entre los equipos, y lo mismo con B y C. Se respeta la cantidad disponible y se mantienen las asignaciones fijadas."}
         </p>
         <p className="muted">
           Los jugadores sin A/B/C usan nivel B provisional. Al evaluarlos, se

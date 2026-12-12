@@ -1,6 +1,7 @@
 export interface BalancePlayer {
   id: string;
   age?: number;
+  categoryId?: string;
   level: "A" | "B" | "C" | null;
   group: "forward" | "back";
   position: string;
@@ -28,6 +29,27 @@ export interface BalanceTeam {
   backs: number;
   averageAge?: number;
   minors?: number;
+  categoryCounts?: Record<string, number>;
+  categoryLevelCounts?: Record<string, number>;
+  levelCounts?: Record<string, number>;
+}
+export function distributionCounts(
+  players: Pick<BalancePlayer, "categoryId" | "level">[],
+) {
+  const categoryCounts: Record<string, number> = {},
+    categoryLevelCounts: Record<string, number> = {},
+    levelCounts: Record<string, number> = {};
+  for (const player of players) {
+    const level = player.level ?? "B";
+    levelCounts[level] = (levelCounts[level] ?? 0) + 1;
+    if (player.categoryId) {
+      const key = `${player.categoryId}:${level}`;
+      categoryCounts[player.categoryId] =
+        (categoryCounts[player.categoryId] ?? 0) + 1;
+      categoryLevelCounts[key] = (categoryLevelCounts[key] ?? 0) + 1;
+    }
+  }
+  return { categoryCounts, categoryLevelCounts, levelCounts };
 }
 const strength = (p: BalancePlayer) =>
   p.level === "A" ? 3 : p.level === "C" ? 1 : 2;
@@ -129,6 +151,26 @@ export function generateBalancedTeams(
       Math.abs(ages.minors - minorRatio * ages.count) * 5
     );
   };
+  const categoryCost = (members: BalancePlayer[]) => {
+    const counts = distributionCounts(members);
+    const squares = (values: Record<string, number>) =>
+      Object.values(values).reduce((sum, n) => sum + n * n, 0);
+    return (
+      squares(counts.categoryLevelCounts) * 1000 +
+      squares(counts.categoryCounts) * 150 +
+      squares(counts.levelCounts) * 80
+    );
+  };
+  const teamCost = (team: BalanceTeam) => {
+    const members = team.playerIds.map((id) => byId.get(id)!);
+    return (
+      (team.playerIds.length - players.length / count) ** 2 * 10000 +
+      categoryCost(members) +
+      (team.strength - average) ** 2 +
+      ageCost(members) +
+      Math.abs(team.forwards - (team.playerIds.length * 3) / 7) * 2
+    );
+  };
   for (let attempt = 0; attempt < 80; attempt++) {
     const teams: BalanceTeam[] = Array.from({ length: count }, (_, index) => ({
       index,
@@ -175,10 +217,14 @@ export function generateBalancedTeams(
         const tie =
           ((t.index * 17 + attempt * 13 + options.seed * 7) % 29) / 29;
         return (
-          size * 12 +
-          power * 3 +
-          Math.abs(fw - (size * 3) / 7) * 2 +
-          ageCost([...t.playerIds.map((id) => byId.get(id)!), ...unit]) +
+          teamCost({
+            ...t,
+            playerIds: [...t.playerIds, ...unit.map((p) => p.id)],
+            strength: power,
+            forwards: fw,
+            backs: size - fw,
+          }) -
+          teamCost(t) +
           tie * (attempt ? 8 : 0)
         );
       };
@@ -200,14 +246,7 @@ export function generateBalancedTeams(
       continue;
     const sizes = teams.map((t) => t.playerIds.length);
     const total =
-      teams.reduce(
-        (s, t) =>
-          s +
-          (t.strength - average) ** 2 +
-          ageCost(t.playerIds.map((id) => byId.get(id)!)) +
-          Math.abs(t.forwards - (t.playerIds.length * 3) / 7) * 2,
-        0,
-      ) +
+      teams.reduce((sum, team) => sum + teamCost(team), 0) +
       (Math.max(...sizes) - Math.min(...sizes)) * 20;
     if (total < bestCost) {
       best = teams;
@@ -218,10 +257,103 @@ export function generateBalancedTeams(
     throw new Error(
       "No se encontró una distribución que respete las restricciones. Revisá bloqueos, capacidad y jugadores juntos/separados.",
     );
+  // Improve category × level distribution by exchanging movable units. A unit
+  // keeps together constraints intact; locked units never move.
+  const movable = sorted.filter((unit) =>
+    unit.every((p) => p.lockedTeam === undefined),
+  );
+  const minimum = options.allowIncomplete ? 0 : options.playersPerTeam;
+  const makeTeam = (index: number, playerIds: string[]): BalanceTeam => {
+    const members = playerIds.map((id) => byId.get(id)!);
+    const forwards = members.filter((p) => p.group === "forward").length;
+    return {
+      index,
+      playerIds,
+      strength: members.reduce((sum, p) => sum + strength(p), 0),
+      forwards,
+      backs: members.length - forwards,
+    };
+  };
+  const compatible = (a: BalancePlayer[], ids: string[]) =>
+    a.every((p) =>
+      ids.every(
+        (id) =>
+          !(p.separate ?? []).includes(id) &&
+          !(byId.get(id)!.separate ?? []).includes(p.id),
+      ),
+    );
+  let budget = 50000;
+  for (let step = 0; step < 40 && budget > 0; step++) {
+    let improvement: {
+      a: number;
+      b: number;
+      left: BalanceTeam;
+      right: BalanceTeam;
+      gain: number;
+    } | null = null;
+    for (let i = 0; i < movable.length && budget > 0; i++)
+      for (let j = i + 1; j < movable.length && budget > 0; j++) {
+        budget--;
+        const a = movable[i],
+          b = movable[j];
+        const ai = best.findIndex((t) => t.playerIds.includes(a[0].id)),
+          bi = best.findIndex((t) => t.playerIds.includes(b[0].id));
+        if (ai === bi) continue;
+        const leftIds = best[ai].playerIds.filter(
+            (id) => !a.some((p) => p.id === id),
+          ),
+          rightIds = best[bi].playerIds.filter(
+            (id) => !b.some((p) => p.id === id),
+          );
+        if (
+          leftIds.length + b.length > capacity ||
+          rightIds.length + a.length > capacity ||
+          leftIds.length + b.length < minimum ||
+          rightIds.length + a.length < minimum ||
+          !compatible(b, leftIds) ||
+          !compatible(a, rightIds)
+        )
+          continue;
+        const left = makeTeam(ai, [...leftIds, ...b.map((p) => p.id)]),
+          right = makeTeam(bi, [...rightIds, ...a.map((p) => p.id)]);
+        const gain =
+          teamCost(best[ai]) +
+          teamCost(best[bi]) -
+          teamCost(left) -
+          teamCost(right);
+        if (gain > 0.000001 && (!improvement || gain > improvement.gain))
+          improvement = { a: ai, b: bi, left, right, gain };
+      }
+    if (!improvement) break;
+    best[improvement.a] = improvement.left;
+    best[improvement.b] = improvement.right;
+  }
+  bestCost = best.reduce((sum, t) => sum + teamCost(t), 0);
   const warnings: string[] = [];
   if (players.some((p) => !p.level))
     warnings.push(
       "Hay jugadores sin evaluar: se usó nivel intermedio provisional.",
+    );
+  const overall = distributionCounts(players);
+  const minimumSquares = (values: Record<string, number>) =>
+    Object.values(values).reduce((sum, n) => {
+      const q = Math.floor(n / count),
+        r = n % count;
+      return sum + q * q * (count - r) + (q + 1) * (q + 1) * r;
+    }, 0);
+  const remainder = players.length % count,
+    small = Math.floor(players.length / count),
+    target = players.length / count;
+  const unavoidableCost =
+    minimumSquares(overall.categoryLevelCounts) * 1000 +
+    minimumSquares(overall.categoryCounts) * 150 +
+    minimumSquares(overall.levelCounts) * 80 +
+    (remainder * (small + 1 - target) ** 2 +
+      (count - remainder) * (small - target) ** 2) *
+      10000;
+  if (Object.values(overall.categoryLevelCounts).some((n) => n < count))
+    warnings.push(
+      "Algunas combinaciones de categoría y nivel tienen menos jugadores que equipos; se reparten los disponibles.",
     );
   if (best.some((t) => t.forwards < 3 || t.backs < 4))
     warnings.push(
@@ -244,6 +376,7 @@ export function generateBalancedTeams(
       const ages = ageStats(team.playerIds.map((id) => byId.get(id)!));
       return {
         ...team,
+        ...distributionCounts(team.playerIds.map((id) => byId.get(id)!)),
         averageAge: ages.count
           ? Math.round(ages.total / ages.count)
           : undefined,
@@ -251,7 +384,13 @@ export function generateBalancedTeams(
       };
     }),
     warnings,
-    score: Math.max(0, Math.round(100 - bestCost / players.length)),
+    score: Math.max(
+      0,
+      Math.round(
+        100 -
+          Math.max(0, bestCost - unavoidableCost) / Math.max(1, players.length),
+      ),
+    ),
     seed: options.seed,
   };
 }
@@ -276,6 +415,14 @@ export function suggestLateTeam(
       teamIndex: t.index,
       cost:
         t.playerIds.length * 10 +
+        (player.categoryId
+          ? (t.categoryLevelCounts?.[
+              `${player.categoryId}:${player.level ?? "B"}`
+            ] ?? 0) *
+              50 +
+            (t.categoryCounts?.[player.categoryId] ?? 0) * 10
+          : 0) +
+        (t.levelCounts?.[player.level ?? "B"] ?? 0) * 3 +
         t.strength +
         Math.abs(
           t.forwards +

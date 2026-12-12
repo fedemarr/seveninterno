@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   generateBalancedTeams,
   suggestLateTeam,
+  distributionCounts,
   type BalancePlayer,
 } from "../src/lib/engines/balance";
 const players = (n: number): BalancePlayer[] =>
@@ -16,6 +17,98 @@ const players = (n: number): BalancePlayer[] =>
   }));
 const options = { playersPerTeam: 7, substitutes: 3, seed: 42 };
 describe("Motor de equipos", () => {
+  it("gives every team an A, B and C from each category when enough players exist", () => {
+    const list: BalancePlayer[] = ["PS", "M19", "M17", "M14"].flatMap(
+      (categoryId, c) =>
+        (["A", "B", "C"] as const).flatMap((level, l) =>
+          Array.from({ length: 4 }, (_, i) => ({
+            ...players(1)[0],
+            id: `${categoryId}-${level}-${i}`,
+            categoryId,
+            level,
+            age: c < 2 ? 20 : 15,
+            group: (i + l) % 2 ? ("back" as const) : ("forward" as const),
+          })),
+        ),
+    );
+    const result = generateBalancedTeams(list, {
+      ...options,
+      teamCount: 4,
+      substitutes: 5,
+    });
+    for (const team of result.teams) {
+      expect(team.playerIds).toHaveLength(12);
+      for (const category of ["PS", "M19", "M17", "M14"])
+        for (const level of ["A", "B", "C"])
+          expect(team.categoryLevelCounts?.[`${category}:${level}`]).toBe(1);
+    }
+    expect(
+      generateBalancedTeams(list, { ...options, teamCount: 4, substitutes: 5 }),
+    ).toEqual(result);
+  });
+  it("spreads a scarce category-level combination without inventing players", () => {
+    const list = players(42).map((p, i) => ({
+      ...p,
+      categoryId: i < 2 ? "M17" : "PS",
+      level: i < 2 ? ("A" as const) : p.level,
+    }));
+    const result = generateBalancedTeams(list, {
+      ...options,
+      teamCount: 6,
+      substitutes: 0,
+    });
+    expect(
+      result.teams.map((t) => t.categoryLevelCounts?.["M17:A"] ?? 0).sort(),
+    ).toEqual([0, 0, 0, 0, 1, 1]);
+    expect(new Set(result.teams.flatMap((t) => t.playerIds)).size).toBe(42);
+    expect(result.warnings.join(" ")).toMatch(/menos jugadores que equipos/);
+  });
+  it("preserves explicit locks even when they prevent perfect category distribution", () => {
+    const list = players(28).map((p, i) => ({
+      ...p,
+      categoryId: i < 4 ? "PS" : "M19",
+      level: i < 4 ? ("A" as const) : p.level,
+      lockedTeam: i < 4 ? 0 : undefined,
+    }));
+    const result = generateBalancedTeams(list, { ...options, teamCount: 4 });
+    expect(result.teams[0].playerIds).toEqual(
+      expect.arrayContaining(["p0", "p1", "p2", "p3"]),
+    );
+  });
+  it("suggests an existing team that lacks the incoming category-level combination", () => {
+    const incoming = {
+      ...players(1)[0],
+      categoryId: "PS",
+      level: "A" as const,
+    };
+    const teams = [
+      {
+        index: 0,
+        playerIds: ["a", "b"],
+        strength: 5,
+        forwards: 1,
+        backs: 1,
+        ...distributionCounts([
+          { categoryId: "PS", level: "A" },
+          { categoryId: "M19", level: "B" },
+        ]),
+      },
+      {
+        index: 1,
+        playerIds: ["c", "d"],
+        strength: 5,
+        forwards: 1,
+        backs: 1,
+        ...distributionCounts([
+          { categoryId: "PS", level: "B" },
+          { categoryId: "M19", level: "A" },
+        ]),
+      },
+    ];
+    const before = structuredClone(teams);
+    expect(suggestLateTeam(incoming, teams, 15)[0].teamIndex).toBe(1);
+    expect(teams).toEqual(before);
+  });
   it("equilibra edades y niveles en un Seven con menores y adultos mezclados", () => {
     const list = players(20).map((p, i) => ({
       ...p,

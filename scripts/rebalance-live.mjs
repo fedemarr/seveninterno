@@ -25,11 +25,15 @@ async function read(table, columns = "*") {
   return data;
 }
 try {
-  const before = await read("registrations", "id,payment_status,active");
-  const grades = await read("player_evaluations", "registration_id,level");
   const event = (await read("events", "id,active,version")).find(
     (e) => e.active,
   );
+  const registrationColumns =
+    "id,payment_status,active,category_id,quoted_amount,version";
+  const before = await read("registrations", registrationColumns);
+  const grades = await read("player_evaluations");
+  const payments = await read("payment_records");
+  const previousMembers = await read("team_members");
   const competition = (await read("competitions")).find(
     (c) => c.event_id === event.id && c.name === "Seven Interno",
   );
@@ -53,6 +57,21 @@ try {
     .getSetCookie()
     .map((c) => c.split(";")[0])
     .join("; ");
+  const { mkdir, writeFile } = await import("node:fs/promises");
+  await mkdir("backups", { recursive: true });
+  await writeFile(
+    `backups/before-rebalance-${Date.now()}.json`,
+    JSON.stringify({
+      event,
+      competition,
+      teams,
+      members: previousMembers,
+      registrations: before,
+      evaluations: grades,
+      payments,
+    }),
+    { flag: "wx" },
+  );
   const result = await fetch(base + "/api/admin", {
     method: "POST",
     headers: { Origin: base, "Content-Type": "application/json", cookie },
@@ -72,20 +91,35 @@ try {
   assert.equal(result.status, 200, await result.text());
   const sort = (rows, key) => rows.sort((a, b) => a[key].localeCompare(b[key]));
   assert.deepEqual(
-    sort(await read("registrations", "id,payment_status,active"), "id"),
+    sort(await read("registrations", registrationColumns), "id"),
     sort(before, "id"),
   );
   assert.deepEqual(
-    sort(
-      await read("player_evaluations", "registration_id,level"),
-      "registration_id",
-    ),
+    sort(await read("player_evaluations"), "registration_id"),
     sort(grades, "registration_id"),
+  );
+  assert.deepEqual(
+    sort(await read("payment_records"), "id"),
+    sort(payments, "id"),
   );
   const updated = (await read("teams")).filter(
     (t) => t.competition_id === competition.id,
   );
   const members = await read("team_members", "team_id,registration_id");
+  for (const team of teams)
+    assert.ok(updated.some((t) => t.id === team.id && t.name === team.name));
+  for (const member of previousMembers.filter(
+    (m) =>
+      m.locked ||
+      m.captain ||
+      grades.find((g) => g.registration_id === m.registration_id)
+        ?.assignment_locked,
+  ))
+    assert.equal(
+      members.find((m) => m.registration_id === member.registration_id)
+        ?.team_id,
+      member.team_id,
+    );
   const ids = members
     .filter((m) => updated.some((t) => t.id === m.team_id))
     .map((m) => m.registration_id);
@@ -93,6 +127,7 @@ try {
   console.log(
     JSON.stringify({
       playersAndPaymentsPreserved: true,
+      categoryDistribution: true,
       teams: updated.map((t) => ({
         name: t.name,
         levels: members
