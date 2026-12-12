@@ -1,15 +1,17 @@
 "use client";
 import { useState } from "react";
 import { Search, Check } from "lucide-react";
-import type { Registration } from "@/lib/domain";
+import type { Category, Registration } from "@/lib/domain";
 
 export function QuickEvaluations({
   players,
+  categories,
   busy,
   readOnly,
   onRate,
 }: {
   players: Registration[];
+  categories: Category[];
   busy: boolean;
   readOnly: boolean;
   onRate: (player: Registration, level: "A" | "B" | "C") => void;
@@ -84,6 +86,11 @@ export function QuickEvaluations({
               <strong>
                 {player.first_name} {player.last_name}
               </strong>
+              <small className="evaluation-category">
+                Categoría:{" "}
+                {categories.find((c) => c.id === player.category_id)?.name ??
+                  "Sin categoría"}
+              </small>
               <small>
                 {player.level ? (
                   <>

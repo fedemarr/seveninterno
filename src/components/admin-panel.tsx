@@ -515,6 +515,7 @@ export function AdminPanel({
           {section === "evaluaciones" && (
             <QuickEvaluations
               players={d.registrations}
+              categories={d.categories}
               busy={loading}
               readOnly={d.role === "scorer"}
               onRate={(player, level) =>
