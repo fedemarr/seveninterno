@@ -345,7 +345,21 @@ export class TournamentFormatEngine {
         "Ingresá un horario válido dentro de una jornada de 24 horas.",
       );
     const candidates: FormatPlan[] = [];
+    if (
+      settings.groupCount !== undefined &&
+      (!Number.isInteger(settings.groupCount) ||
+        settings.groupCount < 1 ||
+        settings.groupCount > Math.floor(n / 3))
+    )
+      throw new Error(
+        "Cada grupo necesita al menos 3 equipos. Revisá la cantidad de grupos.",
+      );
     for (let groupCount = 1; groupCount <= Math.floor(n / 3); groupCount++) {
+      if (
+        settings.groupCount !== undefined &&
+        groupCount !== settings.groupCount
+      )
+        continue;
       const minSize = Math.floor(n / groupCount);
       if (minSize - 1 < (settings.minGroupMatches ?? 0)) continue;
       const requested = (["gold", "silver", "milk"] as const).filter(
@@ -378,7 +392,7 @@ export class TournamentFormatEngine {
     }
     if (!candidates.length)
       throw new Error(
-        "El torneo no cabe con estas condiciones. Sumá canchas o tiempo, reducí la duración, el descanso o los partidos mínimos. No se guardó ningún fixture.",
+        "El torneo no cabe con estas condiciones. Revisá la cantidad de grupos y los partidos mínimos, sumá canchas o tiempo, o reducí la duración y el descanso. No se guardó ningún fixture.",
       );
     return candidates.sort((a, b) => {
       const quality = (p: FormatPlan) =>

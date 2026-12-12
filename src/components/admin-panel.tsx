@@ -2150,6 +2150,9 @@ function TournamentForm({
     <Form
       onSubmit={(fd) =>
         onSubmit({
+          groupCount: text(fd, "groupCount")
+            ? asNumber(fd, "groupCount")
+            : undefined,
           minGroupMatches: asNumber(fd, "groupMinimum"),
           courts: asNumber(fd, "courts"),
           start: new Date(text(fd, "start")).toISOString(),
@@ -2172,6 +2175,19 @@ function TournamentForm({
       }
     >
       <div className="form-grid">
+        <Field label="Cantidad de grupos">
+          <select name="groupCount" defaultValue={s.groupCount ?? ""}>
+            <option value="">Automática</option>
+            {Array.from({ length: 8 }, (_, i) => i + 1).map((count) => (
+              <option key={count} value={count}>
+                {count}
+              </option>
+            ))}
+          </select>
+          <small>
+            Con 3 equipos por grupo, cada equipo juega 2 partidos de grupo.
+          </small>
+        </Field>
         <Field label="Inicio (hora local)">
           <input
             type="datetime-local"

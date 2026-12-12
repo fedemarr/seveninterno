@@ -12,6 +12,7 @@ const competitionData = z.object({
   authorization_note: z.string().max(500),
 });
 export const settingsSchema = z.object({
+  groupCount: z.number().int().min(1).max(8).optional(),
   manualCups: z.boolean().optional(),
   minGroupMatches: z.number().int().min(0).max(23).default(3),
   courts: z.number().int().min(1).max(8),

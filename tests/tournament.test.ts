@@ -21,6 +21,43 @@ const plan = (n: number) =>
     { eventId: "event", competitionId: "comp" },
   );
 describe("Formatos de torneo 4–24 equipos", () => {
+  it("respeta tres grupos de tres sin duplicados ni conflictos", () => {
+    const ids = Array.from({ length: 9 }, (_, i) => `t${i}`);
+    const s = {
+      ...settings,
+      groupCount: 3,
+      minGroupMatches: 2,
+      minMatches: 2,
+      manualCups: true,
+    };
+    const p = engine.generate(ids, s, {
+      eventId: "event",
+      competitionId: "comp",
+    });
+    expect(p.groups.map((g) => g.teamIds.length)).toEqual([3, 3, 3]);
+    expect(new Set(p.groups.flatMap((g) => g.teamIds)).size).toBe(9);
+    expect(p.matches).toHaveLength(9);
+    for (const id of ids)
+      expect(
+        p.matches.filter((m) => m.home_id === id || m.away_id === id),
+      ).toHaveLength(2);
+    expect(validateSchedule(p.matches, s.restMinutes)).toEqual([]);
+    expect(p.cups).toEqual([]);
+    expect(() =>
+      engine.generate(
+        ids,
+        { ...s, minGroupMatches: 3 },
+        { eventId: "event", competitionId: "comp" },
+      ),
+    ).toThrow();
+    expect(() =>
+      engine.generate(
+        ids,
+        { ...s, groupCount: 4 },
+        { eventId: "event", competitionId: "comp" },
+      ),
+    ).toThrow();
+  });
   it("con 12 equipos permite tres partidos de grupos y tres copas con semifinales y final", () => {
     const p = plan(12);
     expect(p.groups.map((g) => g.teamIds.length)).toEqual([4, 4, 4]);
