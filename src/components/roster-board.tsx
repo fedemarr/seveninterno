@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState } from "react";
+import { useEffect, useId, useState, type CSSProperties } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -31,10 +31,24 @@ export function RosterBoard({
 }) {
   const id = useId(),
     [active, setActive] = useState<string | null>(null),
+    [expanded, setExpanded] = useState(false),
     [moving, setMoving] = useState(false),
     [feedback, setFeedback] = useState<{ text: string; error: boolean } | null>(
       null,
     );
+  useEffect(() => {
+    if (!expanded) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExpanded(false);
+    };
+    window.addEventListener("keydown", close);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", close);
+    };
+  }, [expanded]);
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, {
@@ -67,7 +81,19 @@ export function RosterBoard({
   }
   const dragged = data.registrations.find((p) => p.id === active);
   return (
-    <div className="roster-board">
+    <div className={`roster-board ${expanded ? "roster-board-expanded" : ""}`}>
+      <div className="roster-toolbar">
+        <strong>{teams.length} equipos · A / B / C</strong>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          aria-pressed={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "Volver a la vista normal" : "Ver todos en pantalla"}
+        </Button>
+      </div>
       <p className="roster-help">
         Arrastrá el nombre de un jugador al equipo de destino. En celular,
         mantenelo apretado y movelo, o usá el botón ↔. El cambio se guarda y
@@ -96,7 +122,15 @@ export function RosterBoard({
             void move(String(event.active.id), String(event.over.id));
         }}
       >
-        <div className="teams-grid automatic-team-grid">
+        <div
+          className="teams-grid automatic-team-grid roster-teams-grid"
+          style={
+            {
+              "--roster-columns": Math.min(3, Math.max(1, teams.length)),
+              "--roster-rows": Math.max(1, Math.ceil(teams.length / 3)),
+            } as CSSProperties
+          }
+        >
           {teams.map((team) => (
             <TeamDropCard
               key={team.id}

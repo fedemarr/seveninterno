@@ -1,4 +1,83 @@
 @import "tailwindcss";
+.roster-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.roster-board-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #f5f7fb;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.roster-board-expanded .roster-help {
+  margin-bottom: 8px;
+}
+.roster-board-expanded .roster-feedback {
+  margin: 0 0 8px;
+  padding: 6px 12px;
+}
+.roster-board-expanded .roster-teams-grid {
+  flex: 1;
+  min-height: 0;
+  gap: 10px;
+}
+.roster-board-expanded .roster-drop-card {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.roster-board-expanded .automatic-team-title h2 {
+  font-size: 17px;
+}
+.roster-board-expanded .automatic-team-state,
+.roster-board-expanded .roster-category-summary {
+  display: none;
+}
+.roster-board-expanded .roster-drop-card > ul {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  margin-top: 8px;
+}
+.roster-board-expanded li.roster-player {
+  padding: 2px 0;
+  min-height: 38px;
+  gap: 5px;
+}
+.roster-board-expanded .roster-name-handle {
+  padding: 3px 0;
+}
+.roster-board-expanded .roster-player-category {
+  margin-top: 0;
+}
+.roster-board-expanded .roster-add-player {
+  margin-top: 6px;
+}
+@media (min-width: 1000px) {
+  .roster-board .roster-teams-grid {
+    grid-template-columns: repeat(var(--roster-columns), minmax(0, 1fr));
+  }
+  .roster-board-expanded .roster-teams-grid {
+    grid-template-rows: repeat(var(--roster-rows), minmax(0, 1fr));
+  }
+}
+@media (max-width: 999px) {
+  .roster-board-expanded .roster-teams-grid {
+    flex: none;
+  }
+  .roster-board-expanded .roster-drop-card > ul {
+    max-height: 400px;
+  }
+}
 .roster-help {
   font-size: 11px;
   color: #7185a1;
